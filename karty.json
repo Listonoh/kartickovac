@@ -1,0 +1,21 @@
+[
+    {
+        "jmeno": "Wakocha",
+        "titulek": "červený japonský čaj",
+        "rok": 2025,
+        "popis": "Wakocha je tradiční japonský čaj s bohatou chutí a jemnou vůní. Tento čaj je známý svou červenou barvou a je oblíbený pro své uklidňující účinky. Pěstuje se v Japonsku a je ideální pro relaxaci a meditaci.",
+        "dovetek": "idealní pro každodenní pití a pro chvíle, kdy si chcete dopřát klid a pohodu.",
+        "cena": 270,
+        "cena_miska": 90,
+        "chutovy_profil": {
+            "květinovost": 1,
+            "listovost": 2,
+            "zemitost": 3,
+            "kouřovost": 5,
+            "kořeněnost": 0,
+            "oříškovost": 1,
+            "sladkost": 5,
+            "ovocnost": 0
+        }
+    }
+]
