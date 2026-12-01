@@ -12,7 +12,7 @@ Generate editable tea cards from structured data, adjust them in Inkscape, then 
 
    SVG files are written to `cards/`. The script refuses to overwrite existing SVGs so it cannot silently discard Inkscape edits. Use `--overwrite` only when you intend to regenerate them.
 
-2. Edit the SVG cards in Inkscape. The background artwork, text, graph fill, outline, and score markers are included in each SVG.
+2. Edit the SVG cards in Inkscape. The background artwork, Merriweather text, graph fill, rough brush-like vector outline, and irregular score markers are included in each SVG. The generated layout follows `karta how it should look.png`: tea name and prices at the top, tea title and year in the divider band, then description and note separated by the leaf divider. Merriweather must be installed for the intended typography.
 
 3. Generate one A4 landscape print sheet per edited card:
 
@@ -27,6 +27,7 @@ Generate editable tea cards from structured data, adjust them in Inkscape, then 
    ```powershell
    python create.py --output-dir cards
    python create.py --overwrite
+   python create.py --divider "karty caj predel.png"
    python make_print_sheets.py --export none
    python make_print_sheets.py --input-dir cards --output-dir print_sheets
    python make_print_sheets.py --inkscape-path "C:\Program Files\Inkscape\bin\inkscape.exe"
@@ -58,4 +59,4 @@ The graph is generated from these named scores, so data entry does not depend on
 
 ## Artwork and print size
 
-Generated card SVGs target A7 portrait (74 × 105 mm). The current template PNGs are 874 × 1211 pixels, so the template is scaled to the A7 SVG canvas; verify the replacement artwork before final printing. The A4 sheet uses four columns by two rows, scales cards to fit printable margins, and adds corner cut marks.
+Generated card SVGs are 74 mm wide, and their height follows the template PNG's aspect ratio so the artwork is never stretched. The current 874 × 1211 px template therefore produces cards about 74 × 102.53 mm (slightly shorter than A7). The A4 sheet uses four columns by two rows, scales cards to fit printable margins, and adds corner cut marks.

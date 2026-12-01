@@ -26,7 +26,6 @@ PROFILE_AXES = (
 )
 
 CARD_WIDTH_MM = 74
-CARD_HEIGHT_MM = 105
 REFERENCE_WIDTH = 874
 REFERENCE_HEIGHT = 1211
 GRAPH_CENTER_X = 435
@@ -34,6 +33,8 @@ GRAPH_CENTER_Y = 411
 GRAPH_RADIUS_X = 200
 GRAPH_RADIUS_Y = 200
 GRAPH_START_ANGLE = -112.5
+DIVIDER_CENTER_Y = 860
+DIVIDER_CROP_HEIGHT = 64
 
 
 def png_dimensions(path: Path) -> tuple[int, int]:
@@ -77,7 +78,7 @@ def svg_text_lines(
         )
     return (
         f'<text x="{x:.2f}" y="{y:.2f}" text-anchor="start" '
-        f'font-family="Georgia, \'Times New Roman\', serif" '
+        f'font-family="Merriweather, serif" '
         f'font-size="{font_size:.2f}" font-weight="{font_weight}" '
         f'font-style="{font_style}" fill="#343434" '
         f'data-max-width="{max_width:.2f}">'
@@ -142,41 +143,71 @@ def graph_points(profile: dict[str, int], width: int, height: int) -> list[tuple
     return points
 
 
-def render_card(tea: dict[str, object], image_data: str, width: int, height: int) -> str:
-    scale = width / REFERENCE_WIDTH
+def polygon_path(points: list[tuple[float, float]]) -> str:
+    if not points:
+        return ""
+    commands = [f"M {points[0][0]:.2f},{points[0][1]:.2f}"]
+    commands.extend(f"L {x:.2f},{y:.2f}" for x, y in points[1:])
+    commands.append("Z")
+    return " ".join(commands)
+
+
+def render_card(
+    tea: dict[str, object],
+    image_data: str,
+    divider_data: str,
+    divider_width: int,
+    divider_height: int,
+    width: int,
+    height: int,
+) -> str:
+    scale_x = width / REFERENCE_WIDTH
+    scale_y = height / REFERENCE_HEIGHT
     points = graph_points(tea["chutovy_profil"], width, height)
-    point_list = " ".join(f"{x:.2f},{y:.2f}" for x, y in points)
     markers = "\n".join(
-        f'<circle cx="{x:.2f}" cy="{y:.2f}" r="{5 * scale:.2f}" '
-        f'fill="#171717" stroke="#fff" stroke-width="{1.4 * scale:.2f}"/>'
+        f'<circle cx="{x:.2f}" cy="{y:.2f}" r="{5 * scale_x:.2f}" '
+        'fill="#171717" filter="url(#brush-dot)"/>'
         for x, y in points
     )
+    profile_path = polygon_path(points)
 
     name = tea["jmeno"].strip()
     title = tea["titulek"].strip()
-    name_size = min(58 * scale, 700 * scale / max(len(name) * 0.58, 1))
-    title_size = min(31 * scale, 720 * scale / max(len(title) * 0.55, 1))
-    metadata = (
-        f'{tea["rok"]}  ·  {tea["cena"]} Kč  ·  miska {tea["cena_miska"]} Kč'
+    display_title = title[:1].upper() + title[1:]
+    heading = name.upper()
+    name_size = min(80 * scale_x, 475 * scale_x / max(len(heading) * 0.6, 1))
+    title_size = min(
+        52 * scale_x,
+        535 * scale_x / max(len(display_title) * 0.54, 1),
     )
-    body_x = 82 * scale
-    body_width = 710 * scale
-    body_size = 32 * scale
-    body_line_height = 40 * scale
-    body_lines = wrap_text(tea["popis"], 46)
-    note_lines = wrap_text(tea["dovetek"], 54)
-    body_y = 777 * height / REFERENCE_HEIGHT
-    note_y = body_y + len(body_lines) * body_line_height + 24 * scale
-    note_line_height = 34 * scale
-    if note_y + (len(note_lines) - 1) * note_line_height > height * 0.94:
+
+    body_x = 104 * scale_x
+    body_width = 665 * scale_x
+    body_size = 32 * scale_x
+    body_line_height = 42 * scale_x
+    body_lines = wrap_text(tea["popis"], 40)
+    note_lines = wrap_text(tea["dovetek"], 48)
+    body_y = 794 * scale_y
+    divider_y = body_y + (len(body_lines) - 1) * body_line_height + 24 * scale_y
+    note_y = divider_y + 47 * scale_y
+    note_line_height = 36 * scale_x
+    if note_y + (len(note_lines) - 1) * note_line_height > height * 0.95:
         raise ValueError(
             f"Text for {name!r} does not fit the card; shorten the description or note."
         )
 
+    divider_scale = width / divider_width
+    divider_crop_height = DIVIDER_CROP_HEIGHT * divider_height / REFERENCE_HEIGHT
+    divider_crop_top = (
+        DIVIDER_CENTER_Y * divider_height / REFERENCE_HEIGHT - divider_crop_height / 2
+    )
+    divider_display_height = divider_crop_height * divider_scale
+    card_height_mm = CARD_WIDTH_MM * height / width
+
     return f'''<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg"
      xmlns:xlink="http://www.w3.org/1999/xlink"
-     width="{CARD_WIDTH_MM}mm" height="{CARD_HEIGHT_MM}mm"
+     width="{CARD_WIDTH_MM}mm" height="{card_height_mm:.4f}mm"
      viewBox="0 0 {width} {height}" version="1.1">
   <title>{escape(name)} — tea card</title>
   <defs>
@@ -184,33 +215,79 @@ def render_card(tea: dict[str, object], image_data: str, width: int, height: int
       <path d="M-2,2 L2,-2 M0,8 L8,0 M6,10 L10,6 M-2,6 L2,10 M0,0 L8,8 M6,-2 L10,2"
             fill="none" stroke="#555" stroke-width="0.75" opacity="0.58"/>
     </pattern>
+    <filter id="brush-outline" x="-8%" y="-8%" width="116%" height="116%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.12" numOctaves="2"
+                    seed="7" result="ink-grain"/>
+      <feDisplacementMap in="SourceGraphic" in2="ink-grain" scale="1.8"
+                         xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <filter id="brush-dot" x="-20%" y="-20%" width="140%" height="140%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.2" numOctaves="2"
+                    seed="11" result="dot-grain"/>
+      <feDisplacementMap in="SourceGraphic" in2="dot-grain" scale="1.4"
+                         xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
   </defs>
   <image x="0" y="0" width="{width}" height="{height}"
          preserveAspectRatio="none"
          href="data:image/png;base64,{image_data}"
          xlink:href="data:image/png;base64,{image_data}"/>
   <g id="taste-profile">
-    <polygon points="{point_list}" fill="#777" fill-opacity="0.12"/>
-    <polygon points="{point_list}" fill="url(#graph-texture)"
-             stroke="#333" stroke-width="{3 * scale:.2f}"
-             stroke-linejoin="round"/>
+    <path d="{profile_path}" fill="#777" fill-opacity="0.12"/>
+    <path d="{profile_path}" fill="url(#graph-texture)"/>
+    <path d="{profile_path}" fill="none" stroke="#333"
+          stroke-width="{3.2 * scale_x:.2f}" stroke-linecap="round"
+          stroke-linejoin="round" filter="url(#brush-outline)"/>
     {markers}
   </g>
-  <g id="tea-heading" text-anchor="middle" fill="#343434"
-     font-family="Georgia, 'Times New Roman', serif">
-    <text x="{width / 2:.2f}" y="{108 * scale:.2f}"
-          font-size="{name_size:.2f}" font-weight="700">{escape(name)}</text>
-    <text x="{width / 2:.2f}" y="{150 * scale:.2f}"
-          font-size="{title_size:.2f}" font-style="italic">{escape(title)}</text>
+  <g id="tea-heading" fill="#111" font-family="Merriweather, serif">
+    <text x="{98 * scale_x:.2f}" y="{132 * scale_y:.2f}"
+          font-size="{name_size:.2f}" font-weight="400">{escape(heading)}</text>
   </g>
-  <text id="tea-metadata" x="{width / 2:.2f}" y="{680 * height / REFERENCE_HEIGHT:.2f}"
-        text-anchor="middle" font-family="Georgia, 'Times New Roman', serif"
-        font-size="{29 * scale:.2f}" fill="#343434">{escape(metadata)}</text>
+  <g id="tea-prices" fill="#111" font-family="Merriweather, serif">
+    <g id="tea-leaves" transform="translate({560 * scale_x:.2f} {89 * scale_y:.2f}) scale({0.72 * scale_x:.4f})">
+      <path d="M2,29 C5,18 14,10 25,8 C25,19 17,27 2,29 Z"/>
+      <path d="M18,22 C22,11 32,4 44,3 C42,15 32,22 18,22 Z"/>
+      <path d="M34,15 C39,6 49,2 60,3 C56,14 47,18 34,15 Z"/>
+      <path d="M1,30 C20,25 38,17 59,5" fill="none" stroke="#111" stroke-width="2"/>
+    </g>
+    <text x="{610 * scale_x:.2f}" y="{113 * scale_y:.2f}"
+          font-size="{32 * scale_x:.2f}">{tea["cena"]}</text>
+    <text x="{678 * scale_x:.2f}" y="{113 * scale_y:.2f}"
+          font-size="{17 * scale_x:.2f}">Kč</text>
+    <path d="M {706 * scale_x:.2f} {79 * scale_y:.2f} L {725 * scale_x:.2f} {138 * scale_y:.2f}"
+          fill="none" stroke="#111" stroke-width="{4 * scale_x:.2f}"/>
+    <text x="{771 * scale_x:.2f}" y="{113 * scale_y:.2f}"
+          text-anchor="end" font-size="{32 * scale_x:.2f}">{tea["cena_miska"]}</text>
+    <text x="{775 * scale_x:.2f}" y="{113 * scale_y:.2f}"
+          font-size="{17 * scale_x:.2f}">Kč</text>
+    <g id="tea-cup" transform="translate({804 * scale_x:.2f} {94 * scale_y:.2f}) scale({0.8 * scale_x:.4f})">
+      <path d="M0,0 H27 V8 C27,20 21,27 13.5,27 C6,27 0,20 0,8 Z"/>
+      <path d="M27,5 H32 C32,13 29,17 25,18" fill="none"
+            stroke="#111" stroke-width="3"/>
+      <path d="M3,30 H29" fill="none" stroke="#111" stroke-width="2.5"/>
+    </g>
+  </g>
+  <g id="tea-title" fill="#111" font-family="Merriweather, serif">
+    <text x="{58 * scale_x:.2f}" y="{694 * scale_y:.2f}"
+          font-size="{title_size:.2f}">{escape(display_title)}</text>
+    <text x="{802 * scale_x:.2f}" y="{691 * scale_y:.2f}"
+          text-anchor="end" font-size="{34 * scale_x:.2f}">{tea["rok"]}</text>
+  </g>
   <g id="tea-description">
     {svg_text_lines(body_lines, x=body_x, y=body_y, font_size=body_size, line_height=body_line_height, max_width=body_width)}
   </g>
+  <svg id="note-divider" x="0" y="{divider_y - divider_display_height / 2:.2f}"
+       width="{width}" height="{divider_display_height:.2f}"
+       viewBox="0 {divider_crop_top:.2f} {divider_width} {divider_crop_height:.2f}"
+       preserveAspectRatio="none">
+    <image x="0" y="0" width="{divider_width}" height="{divider_height}"
+           preserveAspectRatio="none"
+           href="data:image/png;base64,{divider_data}"
+           xlink:href="data:image/png;base64,{divider_data}"/>
+  </svg>
   <g id="tea-note">
-    {svg_text_lines(note_lines, x=body_x, y=note_y, font_size=27 * scale, line_height=note_line_height, max_width=body_width, font_style="italic")}
+    {svg_text_lines(note_lines, x=body_x, y=note_y, font_size=27 * scale_x, line_height=note_line_height, max_width=body_width, font_style="italic")}
   </g>
 </svg>
 '''
@@ -219,6 +296,7 @@ def render_card(tea: dict[str, object], image_data: str, width: int, height: int
 def generate(
     data_path: Path,
     template_path: Path,
+    divider_path: Path,
     output_dir: Path,
     *,
     overwrite: bool = False,
@@ -227,6 +305,8 @@ def generate(
         raise FileNotFoundError(f"Tea data file not found: {data_path}")
     if not template_path.is_file():
         raise FileNotFoundError(f"Template image not found: {template_path}")
+    if not divider_path.is_file():
+        raise FileNotFoundError(f"Divider image not found: {divider_path}")
 
     raw_data = json.loads(data_path.read_text(encoding="utf-8-sig"))
     if not isinstance(raw_data, list) or not raw_data:
@@ -242,9 +322,22 @@ def generate(
         validated.append((tea, slug))
 
     width, height = png_dimensions(template_path)
+    divider_width, divider_height = png_dimensions(divider_path)
     image_data = base64.b64encode(template_path.read_bytes()).decode("ascii")
+    divider_data = base64.b64encode(divider_path.read_bytes()).decode("ascii")
     rendered = [
-        (output_dir / f"{slug}.svg", render_card(tea, image_data, width, height))
+        (
+            output_dir / f"{slug}.svg",
+            render_card(
+                tea,
+                image_data,
+                divider_data,
+                divider_width,
+                divider_height,
+                width,
+                height,
+            ),
+        )
         for tea, slug in validated
     ]
     existing = [path for path, _ in rendered if path.exists()]
@@ -265,6 +358,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, default=ROOT / "karty.json")
     parser.add_argument("--template", type=Path, default=ROOT / "karty caj.png")
+    parser.add_argument("--divider", type=Path, default=ROOT / "karty caj predel.png")
     parser.add_argument("--output-dir", type=Path, default=ROOT / "cards")
     parser.add_argument(
         "--overwrite",
@@ -276,6 +370,7 @@ def main() -> None:
         created = generate(
             args.data,
             args.template,
+            args.divider,
             args.output_dir,
             overwrite=args.overwrite,
         )
