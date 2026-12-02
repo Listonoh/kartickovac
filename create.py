@@ -33,6 +33,15 @@ GRAPH_CENTER_Y = 411
 GRAPH_RADIUS_X = 200
 GRAPH_RADIUS_Y = 200
 GRAPH_START_ANGLE = -112.5
+GRAPH_SCORE_DISTANCE_PERCENTAGES = {
+    0: 0,
+    1: 26,
+    2: 44,
+    3: 61,
+    4: 79,
+    5: 100,
+}
+
 DIVIDER_CENTER_Y = 860
 DIVIDER_CROP_HEIGHT = 64
 
@@ -130,14 +139,23 @@ def graph_points(profile: dict[str, int], width: int, height: int) -> list[tuple
     center_y = GRAPH_CENTER_Y * scale_y
     radius_x = GRAPH_RADIUS_X * scale_x
     radius_y = GRAPH_RADIUS_Y * scale_y
+    if set(GRAPH_SCORE_DISTANCE_PERCENTAGES) != set(range(6)):
+        raise ValueError(
+            "GRAPH_SCORE_DISTANCE_PERCENTAGES must contain scores 0 through 5."
+        )
     points = []
     for index, axis in enumerate(PROFILE_AXES):
         angle = math.radians(GRAPH_START_ANGLE + index * 45)
-        ratio = profile[axis] / 5
+        distance_percentage = GRAPH_SCORE_DISTANCE_PERCENTAGES[profile[axis]]
+        if type(distance_percentage) is not int or not 0 <= distance_percentage <= 100:
+            raise ValueError(
+                f"Graph distance percentage for score {profile[axis]} must be an integer from 0 to 100."
+            )
+        distance_ratio = distance_percentage / 100
         points.append(
             (
-                center_x + math.cos(angle) * radius_x * ratio,
-                center_y + math.sin(angle) * radius_y * ratio,
+                center_x + math.cos(angle) * radius_x * distance_ratio,
+                center_y + math.sin(angle) * radius_y * distance_ratio,
             )
         )
     return points
@@ -155,6 +173,7 @@ def polygon_path(points: list[tuple[float, float]]) -> str:
 def render_card(
     tea: dict[str, object],
     image_data: str,
+    graph_data: str,
     divider_data: str,
     divider_width: int,
     divider_height: int,
@@ -166,7 +185,7 @@ def render_card(
     points = graph_points(tea["chutovy_profil"], width, height)
     markers = "\n".join(
         f'<circle cx="{x:.2f}" cy="{y:.2f}" r="{5 * scale_x:.2f}" '
-        'fill="#171717" filter="url(#brush-dot)"/>'
+        'fill="#282828cc" filter="url(#brush-dot)"/>'
         for x, y in points
     )
     profile_path = polygon_path(points)
@@ -211,10 +230,9 @@ def render_card(
      viewBox="0 0 {width} {height}" version="1.1">
   <title>{escape(name)} — tea card</title>
   <defs>
-    <pattern id="graph-texture" width="8" height="8" patternUnits="userSpaceOnUse">
-      <path d="M-2,2 L2,-2 M0,8 L8,0 M6,10 L10,6 M-2,6 L2,10 M0,0 L8,8 M6,-2 L10,2"
-            fill="none" stroke="#555" stroke-width="0.75" opacity="0.58"/>
-    </pattern>
+    <clipPath id="taste-profile-cutout" clipPathUnits="userSpaceOnUse">
+      <path d="{profile_path}"/>
+    </clipPath>
     <filter id="brush-outline" x="-8%" y="-8%" width="116%" height="116%">
       <feTurbulence type="fractalNoise" baseFrequency="0.12" numOctaves="2"
                     seed="7" result="ink-grain"/>
@@ -234,10 +252,16 @@ def render_card(
          xlink:href="data:image/png;base64,{image_data}"/>
   <g id="taste-profile">
     <path d="{profile_path}" fill="#777" fill-opacity="0.12"/>
-    <path d="{profile_path}" fill="url(#graph-texture)"/>
-    <path d="{profile_path}" fill="none" stroke="#333"
-          stroke-width="{3.2 * scale_x:.2f}" stroke-linecap="round"
-          stroke-linejoin="round" filter="url(#brush-outline)"/>
+    <image x="0" y="0" width="{width}" height="{height}"
+           preserveAspectRatio="none"
+           href="data:image/png;base64,{graph_data}"
+           xlink:href="data:image/png;base64,{graph_data}"
+           clip-path="url(#taste-profile-cutout)"/>
+    <path d="{profile_path}" fill="none" stroke="#646464b4"
+          stroke-width="{3.5 * scale_x:.2f}" stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-dasharray="{3.5 * scale_x:.2f} {7 * scale_x:.2f}"
+          filter="url(#brush-outline)"/>
     {markers}
   </g>
   <g id="tea-heading" fill="#111" font-family="Merriweather, serif">
@@ -296,6 +320,7 @@ def render_card(
 def generate(
     data_path: Path,
     template_path: Path,
+    graph_path: Path,
     divider_path: Path,
     output_dir: Path,
     *,
@@ -305,6 +330,8 @@ def generate(
         raise FileNotFoundError(f"Tea data file not found: {data_path}")
     if not template_path.is_file():
         raise FileNotFoundError(f"Template image not found: {template_path}")
+    if not graph_path.is_file():
+        raise FileNotFoundError(f"Graph image not found: {graph_path}")
     if not divider_path.is_file():
         raise FileNotFoundError(f"Divider image not found: {divider_path}")
 
@@ -324,6 +351,7 @@ def generate(
     width, height = png_dimensions(template_path)
     divider_width, divider_height = png_dimensions(divider_path)
     image_data = base64.b64encode(template_path.read_bytes()).decode("ascii")
+    graph_data = base64.b64encode(graph_path.read_bytes()).decode("ascii")
     divider_data = base64.b64encode(divider_path.read_bytes()).decode("ascii")
     rendered = [
         (
@@ -331,6 +359,7 @@ def generate(
             render_card(
                 tea,
                 image_data,
+                graph_data,
                 divider_data,
                 divider_width,
                 divider_height,
@@ -358,6 +387,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, default=ROOT / "karty.json")
     parser.add_argument("--template", type=Path, default=ROOT / "karty caj.png")
+    parser.add_argument("--graph", type=Path, default=ROOT / "karty caj graf.png")
     parser.add_argument("--divider", type=Path, default=ROOT / "karty caj predel.png")
     parser.add_argument("--output-dir", type=Path, default=ROOT / "cards")
     parser.add_argument(
@@ -370,6 +400,7 @@ def main() -> None:
         created = generate(
             args.data,
             args.template,
+            args.graph,
             args.divider,
             args.output_dir,
             overwrite=args.overwrite,
