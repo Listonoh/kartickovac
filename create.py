@@ -14,6 +14,8 @@ from xml.sax.saxutils import escape
 
 
 ROOT = Path(__file__).resolve().parent
+COST_DECORATION_UPPER = ROOT / "cost-decoration-upper.png"
+COST_DECORATION_LOWER = ROOT / "cost-decoration-lower.png"
 PROFILE_AXES = (
     "květinovost",
     "listovost",
@@ -41,6 +43,7 @@ GRAPH_SCORE_DISTANCE_PERCENTAGES = {
     4: 79,
     5: 100,
 }
+SVG_UNITS_PER_PT = REFERENCE_WIDTH / CARD_WIDTH_MM * 25.4 / 72
 
 DIVIDER_CENTER_Y = 860
 DIVIDER_CROP_HEIGHT = 64
@@ -99,12 +102,21 @@ def validate_tea(tea: object, index: int) -> tuple[dict[str, object], str]:
     if not isinstance(tea, dict):
         raise ValueError(f"Tea entry {index} must be a JSON object.")
 
-    required = ("jmeno", "titulek", "rok", "popis", "dovetek", "cena", "cena_miska")
+    required = (
+        "jmeno",
+        "titulek",
+        "rok",
+        "popis",
+        "dovetek",
+        "cena",
+        "cena_miska",
+        "nakoupeno_od",
+    )
     for key in required:
         if key not in tea:
             raise ValueError(f"Tea entry {index} is missing the required field {key!r}.")
 
-    for key in ("jmeno", "titulek", "popis", "dovetek"):
+    for key in ("jmeno", "titulek", "popis", "dovetek", "nakoupeno_od"):
         if not isinstance(tea[key], str) or not tea[key].strip():
             raise ValueError(f"Tea entry {index} field {key!r} must be non-empty text.")
 
@@ -175,6 +187,8 @@ def render_card(
     image_data: str,
     graph_data: str,
     divider_data: str,
+    cost_decoration_upper_data: str,
+    cost_decoration_lower_data: str,
     divider_width: int,
     divider_height: int,
     width: int,
@@ -192,24 +206,20 @@ def render_card(
 
     name = tea["jmeno"].strip()
     title = tea["titulek"].strip()
-    display_title = title[:1].upper() + title[1:]
-    heading = name.upper()
-    name_size = min(80 * scale_x, 475 * scale_x / max(len(heading) * 0.6, 1))
-    title_size = min(
-        52 * scale_x,
-        535 * scale_x / max(len(display_title) * 0.54, 1),
-    )
+    heading = name
+    name_size = 14 * SVG_UNITS_PER_PT * scale_x
+    title_size = 10 * SVG_UNITS_PER_PT * scale_x
 
-    body_x = 104 * scale_x
+    body_x = 105.12 * scale_x
     body_width = 665 * scale_x
-    body_size = 32 * scale_x
+    body_text_size = 10 * SVG_UNITS_PER_PT * scale_x
     body_line_height = 42 * scale_x
     body_lines = wrap_text(tea["popis"], 40)
-    note_lines = wrap_text(tea["dovetek"], 48)
+    note_lines = wrap_text(tea["dovetek"], 40)
     body_y = 794 * scale_y
-    divider_y = body_y + (len(body_lines) - 1) * body_line_height + 24 * scale_y
-    note_y = divider_y + 47 * scale_y
-    note_line_height = 36 * scale_x
+    divider_y = body_y + (len(body_lines) - 1) * body_line_height + 42 * scale_y
+    note_y = divider_y + 65 * scale_y
+    note_line_height = 12.5 * SVG_UNITS_PER_PT * scale_x
     if note_y + (len(note_lines) - 1) * note_line_height > height * 0.95:
         raise ValueError(
             f"Text for {name!r} does not fit the card; shorten the description or note."
@@ -264,42 +274,45 @@ def render_card(
           filter="url(#brush-outline)"/>
     {markers}
   </g>
-  <g id="tea-heading" fill="#111" font-family="Merriweather, serif">
-    <text x="{98 * scale_x:.2f}" y="{132 * scale_y:.2f}"
-          font-size="{name_size:.2f}" font-weight="400">{escape(heading)}</text>
+  <g id="tea-heading" fill="#333333" font-family="Merriweather, serif"
+     stroke="#1a1a1a" stroke-width="{1.18108 * scale_x:.2f}"
+     stroke-linecap="butt" stroke-linejoin="round">
+    <text x="{74.04 * scale_x:.2f}" y="{132.69 * scale_y:.2f}"
+          font-size="{name_size:.2f}" font-weight="500">{escape(heading)}</text>
   </g>
-  <g id="tea-prices" fill="#111" font-family="Merriweather, serif">
-    <g id="tea-leaves" transform="translate({560 * scale_x:.2f} {89 * scale_y:.2f}) scale({0.72 * scale_x:.4f})">
-      <path d="M2,29 C5,18 14,10 25,8 C25,19 17,27 2,29 Z"/>
-      <path d="M18,22 C22,11 32,4 44,3 C42,15 32,22 18,22 Z"/>
-      <path d="M34,15 C39,6 49,2 60,3 C56,14 47,18 34,15 Z"/>
-      <path d="M1,30 C20,25 38,17 59,5" fill="none" stroke="#111" stroke-width="2"/>
-    </g>
-    <text x="{610 * scale_x:.2f}" y="{113 * scale_y:.2f}"
-          font-size="{32 * scale_x:.2f}">{tea["cena"]}</text>
-    <text x="{678 * scale_x:.2f}" y="{113 * scale_y:.2f}"
-          font-size="{17 * scale_x:.2f}">Kč</text>
-    <path d="M {706 * scale_x:.2f} {79 * scale_y:.2f} L {725 * scale_x:.2f} {138 * scale_y:.2f}"
-          fill="none" stroke="#111" stroke-width="{4 * scale_x:.2f}"/>
-    <text x="{771 * scale_x:.2f}" y="{113 * scale_y:.2f}"
-          text-anchor="end" font-size="{32 * scale_x:.2f}">{tea["cena_miska"]}</text>
-    <text x="{775 * scale_x:.2f}" y="{113 * scale_y:.2f}"
-          font-size="{17 * scale_x:.2f}">Kč</text>
-    <g id="tea-cup" transform="translate({804 * scale_x:.2f} {94 * scale_y:.2f}) scale({0.8 * scale_x:.4f})">
-      <path d="M0,0 H27 V8 C27,20 21,27 13.5,27 C6,27 0,20 0,8 Z"/>
-      <path d="M27,5 H32 C32,13 29,17 25,18" fill="none"
-            stroke="#111" stroke-width="3"/>
-      <path d="M3,30 H29" fill="none" stroke="#111" stroke-width="2.5"/>
-    </g>
+  <g id="tea-prices" font-family="Merriweather, serif">
+    <text x="{674.29 * scale_x:.2f}" y="{99.79 * scale_y:.2f}"
+          font-size="{title_size:.2f}" fill="#333333" stroke="#1a1a1a"
+          stroke-width="{scale_x:.2f}">{tea["cena"]}</text>
+    <text x="{755.80 * scale_x:.2f}" y="{100.23 * scale_y:.2f}"
+          font-size="{title_size:.2f}" fill="#323232" stroke="#1a1a1a"
+          stroke-width="{scale_x:.2f}">Kč</text>
+    <text x="{747.37 * scale_x:.2f}" y="{146.25 * scale_y:.2f}"
+          text-anchor="end" font-size="{title_size:.2f}" fill="#808080">{tea["cena_miska"]}</text>
+    <text x="{755.80 * scale_x:.2f}" y="{147.02 * scale_y:.2f}"
+          font-size="{title_size:.2f}" fill="#808080">Kč</text>
   </g>
-  <g id="tea-title" fill="#111" font-family="Merriweather, serif">
-    <text x="{58 * scale_x:.2f}" y="{694 * scale_y:.2f}"
-          font-size="{title_size:.2f}">{escape(display_title)}</text>
-    <text x="{802 * scale_x:.2f}" y="{691 * scale_y:.2f}"
-          text-anchor="end" font-size="{34 * scale_x:.2f}">{tea["rok"]}</text>
+  <g id="cost-decorations">
+    <image x="{587.20 * scale_x:.2f}" y="{40.86 * scale_y:.2f}"
+           width="{86.91 * scale_x:.2f}" height="{86.91 * scale_y:.2f}"
+           preserveAspectRatio="none"
+           href="data:image/png;base64,{cost_decoration_upper_data}"
+           xlink:href="data:image/png;base64,{cost_decoration_upper_data}"/>
+    <image x="{635.76 * scale_x:.2f}" y="{103.73 * scale_y:.2f}"
+           width="{59.74 * scale_x:.2f}" height="{59.74 * scale_y:.2f}"
+           preserveAspectRatio="none" opacity="0.612472"
+           href="data:image/png;base64,{cost_decoration_lower_data}"
+           xlink:href="data:image/png;base64,{cost_decoration_lower_data}"/>
+  </g>
+  <g id="tea-title" fill="#4d4d4d" font-family="Merriweather, serif"
+     font-weight="500">
+    <text x="{62.25 * scale_x:.2f}" y="{690.12 * scale_y:.2f}"
+          font-size="{title_size:.2f}">{escape(title)}</text>
+    <text x="{803.64 * scale_x:.2f}" y="{693.86 * scale_y:.2f}"
+          text-anchor="end" font-size="{title_size:.2f}">{tea["rok"]}</text>
   </g>
   <g id="tea-description">
-    {svg_text_lines(body_lines, x=body_x, y=body_y, font_size=body_size, line_height=body_line_height, max_width=body_width)}
+    {svg_text_lines(body_lines, x=body_x, y=body_y, font_size=body_text_size, line_height=body_line_height, max_width=body_width)}
   </g>
   <svg id="note-divider" x="0" y="{divider_y - divider_display_height / 2:.2f}"
        width="{width}" height="{divider_display_height:.2f}"
@@ -311,7 +324,12 @@ def render_card(
            xlink:href="data:image/png;base64,{divider_data}"/>
   </svg>
   <g id="tea-note">
-    {svg_text_lines(note_lines, x=body_x, y=note_y, font_size=27 * scale_x, line_height=note_line_height, max_width=body_width, font_style="italic")}
+    {svg_text_lines(note_lines, x=body_x, y=note_y, font_size=body_text_size, line_height=note_line_height, max_width=body_width, font_style="italic")}
+  </g>
+  <g id="tea-source" font-family="Merriweather, serif" fill="#000000"
+     opacity="0.612472" font-size="{25 * scale_x:.2f}" font-weight="500">
+    <text x="{803.64 * scale_x:.2f}" y="{1185.21 * scale_y:.2f}"
+          text-anchor="end">{escape(tea["nakoupeno_od"])}</text>
   </g>
 </svg>
 '''
@@ -334,6 +352,10 @@ def generate(
         raise FileNotFoundError(f"Graph image not found: {graph_path}")
     if not divider_path.is_file():
         raise FileNotFoundError(f"Divider image not found: {divider_path}")
+    if not COST_DECORATION_UPPER.is_file():
+        raise FileNotFoundError(f"Price illustration not found: {COST_DECORATION_UPPER}")
+    if not COST_DECORATION_LOWER.is_file():
+        raise FileNotFoundError(f"Price illustration not found: {COST_DECORATION_LOWER}")
 
     raw_data = json.loads(data_path.read_text(encoding="utf-8-sig"))
     if not isinstance(raw_data, list) or not raw_data:
@@ -353,6 +375,12 @@ def generate(
     image_data = base64.b64encode(template_path.read_bytes()).decode("ascii")
     graph_data = base64.b64encode(graph_path.read_bytes()).decode("ascii")
     divider_data = base64.b64encode(divider_path.read_bytes()).decode("ascii")
+    cost_decoration_upper_data = base64.b64encode(
+        COST_DECORATION_UPPER.read_bytes()
+    ).decode("ascii")
+    cost_decoration_lower_data = base64.b64encode(
+        COST_DECORATION_LOWER.read_bytes()
+    ).decode("ascii")
     rendered = [
         (
             output_dir / f"{slug}.svg",
@@ -361,6 +389,8 @@ def generate(
                 image_data,
                 graph_data,
                 divider_data,
+                cost_decoration_upper_data,
+                cost_decoration_lower_data,
                 divider_width,
                 divider_height,
                 width,

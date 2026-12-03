@@ -12,7 +12,7 @@ Generate editable tea cards from structured data, adjust them in Inkscape, then 
 
    SVG files are written to `cards/`. The script refuses to overwrite existing SVGs so it cannot silently discard Inkscape edits. Use `--overwrite` only when you intend to regenerate them.
 
-2. Edit the SVG cards in Inkscape. The background artwork, Merriweather text, graph fill, rough brush-like vector outline, and irregular score markers are included in each SVG. The generated layout follows `karta how it should look.png`: tea name and prices at the top, tea title and year in the divider band, then description and note separated by the leaf divider. Merriweather must be installed for the intended typography.
+2. Edit the SVG cards in Inkscape. The background artwork, price illustrations, Merriweather text, graph fill, rough brush-like vector outline, and irregular score markers are included in each SVG. The generated layout follows `karta how it should look.png`: tea name and prices with two illustrations at the top, tea title and year in the divider band, then description and note separated by the leaf divider. The `nakoupeno_od` field appears in the bottom-right corner. Merriweather must be installed for the intended typography.
 
 3. Generate one A4 landscape print sheet per edited card:
 
@@ -40,7 +40,7 @@ Generate editable tea cards from structured data, adjust them in Inkscape, then 
 Tea details are stored as an array of objects in `karty.json`. Each tea uses these fields:
 
 - `jmeno`, `titulek`, `rok`
-- `popis`, `dovetek`
+- `popis`, `dovetek`, `nakoupeno_od`
 - `cena`, `cena_miska` (integer amounts displayed with `Kč`)
 - `chutovy_profil` (a score from 0 to 5 for each named axis)
 
